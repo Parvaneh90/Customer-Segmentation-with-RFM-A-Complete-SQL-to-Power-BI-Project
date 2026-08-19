@@ -341,51 +341,41 @@ categories, keeps a fixed, distinguishable color per segment.
 
 ## Key Insights
 
-- The United Kingdom accounts for the large majority of total revenue
-  (~£7.3M of ~£8.91M, roughly 82%), consistent with the business being a
-  UK-registered retailer; the next largest markets (Netherlands, EIRE,
-  Germany, France) are far smaller by comparison.
-- Purchase volume is concentrated in the late morning to early afternoon,
-  peaking around midday — useful for scheduling promotions, customer support
-  staffing, or flash sales.
-- Revenue shows a clear seasonal build-up toward Q4 (October–November),
-  consistent with pre-holiday purchasing, before a partial-month drop at the
-  end of the observed period.
+-Most of our revenue comes from the UK — about £7.3M out of £8.91M total (around 82%).
+ That makes sense since it's a UK-based store. Other countries like Netherlands, Ireland,
+ Germany, and France also buy from us, but way less.
+
+- People shop the most around midday, between late morning and early afternoon.
+   This is useful info — we could plan promotions or flash sales around that time,
+   or make sure customer support is fully staffed then.
+- When I grouped customers by RFM, about 23% turned out to be "Champions"
+  — our best customers who buy often, spend a lot, and bought recently.
+  But almost as many (18%) fell into "Lost Customers," meaning they used to buy but haven't in
+   a long time. So we have a solid core of loyal customers, but there's also real room to win people back.
 - Best-selling products by revenue include "PAPER CRAFT, LITTLE BIRDIE,"
   "REGENCY CAKESTAND 3 TIER," and "WHITE HANGING HEART T-LIGHT HOLDER" —
   decorative and gift-oriented items, matching the company's stated focus on
   all-occasion gifts.
-- RFM segmentation shows roughly 23% of customers are Champions (the most
-  valuable, most recent, most frequent buyers) while a comparable share
-  (~18%) are Lost Customers — indicating both a strong core customer base
-  and a meaningful retention opportunity.
-- A visible "Need Attention" and "At Risk" segment suggests a concrete,
-  prioritized action: targeted win-back campaigns (discount codes,
-  personalized outreach) for customers who were previously frequent or
-  high-spending but have not purchased recently.
+- There's also a noticeable group of customers who are "At Risk" or "Need Attention" — people who used to be
+   frequent or big spenders but have gone quiet. This points to a clear next step: run win-back campaigns for
+   them, like discount codes or personalized offers, before they turn into fully lost customers.
 
 ## Lessons Learned
 
-- Import tooling matters less than understanding the underlying constraint:
-  every SSIS failure traced back to a mismatch between source data
-  assumptions and destination schema (nullability, code page, or Unicode
-  type) — the same root-cause reasoning applied regardless of which tool was
-  used to fix it.
-- A code-first approach (Python/pandas) can be faster and more transparent
-  than a GUI-driven ETL tool for a one-off or learning-stage import, since
-  every transformation is explicit and inspectable.
-- SQL Views are the right default for reusable, always-current analytical
-  layers; a physical table (`RFM_Scored`) is worth the trade-off only when a
-  downstream tool (Power BI) benefits from a materialized, pre-scored
-  result.
-- A Power BI data model with disconnected tables looks fine visually but
-  silently breaks cross-filtering; a single fact table plus explicit
-  relationships (with the correct cross-filter direction) is required for
-  slicers to work across every visual.
-- `NTILE`'s ordering direction (`ASC` vs `DESC`) must be reasoned about per
-  metric based on whether a higher or lower raw value is "better" — copying
-  the same `ORDER BY` direction across all three RFM dimensions is a common
-  and easy mistake.
+-the actual tool (SSIS, Python, whatever) wasn't really the problem. Every single error I hit — 
+ the null values, the code page mismatch, the Unicode conversion issue — came down to the same root cause:
+ my source data and the destination table just didn't agree on the rules (could a column be empty, what encoding it used,
+ what data type it expected). Once I understood that pattern, it didn't matter which tool I used to fix it — the way I
+ thought about the problem stayed the same.
+- writing the import in code (Python/pandas) ended up being faster and clearer than clicking through SSIS's GUI —
+  especially since this was a one-time import while I was still learning. With code, I could actually see every
+  step of what was happening to the data, instead of it being hidden behind menus and wizard screens.
+
+- at first my Power BI tables weren't actually connected to each other — everything looked fine on screen,
+  but the slicers only affected one chart at a time instead of the whole dashboard. The fix was building everything
+  from one main table and creating proper relationships between the tables, with the filter direction set correctly—
+  that's what made the slicers actually control every visual at once.
+.
 
 ## Repository Structure
 
