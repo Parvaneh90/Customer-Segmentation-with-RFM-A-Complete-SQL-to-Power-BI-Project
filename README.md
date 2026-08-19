@@ -1,0 +1,2 @@
+# Customer-Segmentation-with-RFM-A-Complete-SQL-to-Power-BI-Project
+This project builds a complete, end-to-end analytics pipeline for an online retail business: from raw transactional data, through data cleaning and exploratory analysis in SQL Server, to customer segmentation using the RFM (Recency, Frequency, Monetary) framework, and finally an interactive Power BI dashboard for business reporting.
