@@ -1,0 +1,24 @@
+// =========================================================
+// CustomerSegment.dax
+// Calculated column (NOT a measure — needs row context) on
+// the RFM_Scored table. Translates raw R/F/M quintile scores
+// into named, business-readable customer segments.
+// =========================================================
+
+CustomerSegment =
+VAR R = RFM_Scored[R_Score]
+VAR F = RFM_Scored[F_Score]
+VAR M = RFM_Scored[M_Score]
+RETURN
+SWITCH(
+    TRUE(),
+    R >= 4 && F >= 4 && M >= 4, "Champions",
+    R >= 4 && F >= 3,           "Loyal Customers",
+    R >= 4 && F <= 2,           "New Customers",
+    R <= 2 && F >= 4 && M >= 4, "At Risk",
+    R <= 2 && F <= 2 && M <= 2, "Lost Customers",
+    R >= 3 && F >= 3 && M >= 3, "Potential Loyalists",
+    R <= 2 && F >= 3,           "Need Attention",
+    M >= 4 && F <= 2,           "Big Spenders (Rare)",
+    "Others"
+)

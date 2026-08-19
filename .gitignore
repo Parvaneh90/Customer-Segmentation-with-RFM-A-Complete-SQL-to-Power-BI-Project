@@ -1,0 +1,12 @@
+# OS files
+.DS_Store
+Thumbs.db
+
+# Data (large / private — not committed)
+*.csv
+*.pbix.bak
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
