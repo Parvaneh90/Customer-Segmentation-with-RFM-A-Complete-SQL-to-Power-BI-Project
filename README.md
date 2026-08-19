@@ -1,106 +1,86 @@
 # Customer Segmentation with RFM | Complete SQL to Power BI Project
 
-An end-to-end analytics pipeline for an online retail business: raw transactional
-data → SQL Server cleaning & analysis → RFM (Recency, Frequency, Monetary)
-customer segmentation → an interactive Power BI dashboard.
+Hi! 👋 This is one of my first end-to-end data analytics projects. I built it
+to practice going all the way from raw, messy data to a finished dashboard —
+using SQL Server, Python, and Power BI. I'm still learning, so I tried to
+write this README the way I wish someone had explained it to me: step by
+step, in plain language, including the mistakes I made along the way.
 
-## Table of Contents
+## What is this project about?
 
-- [Project Overview](#project-overview)
-- [Dataset](#dataset)
-- [Tools & Technologies](#tools--technologies)
-- [Data Pipeline](#data-pipeline)
-- [Data Import: Challenges & Resolutions](#data-import-challenges--resolutions)
-- [Data Cleaning: vw_CleanedRetail](#data-cleaning-vw_cleanedretail)
-- [Exploratory / KPI Queries](#exploratory--kpi-queries)
-- [RFM Analysis](#rfm-analysis)
-- [Power BI Dashboard](#power-bi-dashboard)
-- [Key Insights](#key-insights)
-- [Lessons Learned](#lessons-learned)
-- [Repository Structure](#repository-structure)
-- [Conclusion](#conclusion)
+I took a real (public) e-commerce dataset and tried to answer two simple
+questions a business would actually care about:
 
-## Project Overview
+1. **How is the store doing?** (revenue by country, busiest times, best
+   products, etc.)
+2. **Which customers matter most, and which ones are we losing?** (this is
+   where RFM segmentation comes in)
 
-This project builds a complete, end-to-end analytics pipeline for an online
-retail business: from raw transactional data, through data cleaning and
-exploratory analysis in SQL Server, to customer segmentation using the RFM
-(Recency, Frequency, Monetary) framework, and finally an interactive Power BI
-dashboard for business reporting.
+## The Dataset
 
-The objective was twofold: (1) answer core business questions about sales
-performance — revenue by country, seasonal trends, best-selling products, and
-peak shopping hours — and (2) segment the customer base into actionable groups
-(e.g. Champions, At Risk, Lost Customers) so that marketing and retention
-efforts can be targeted rather than generic.
+- **Source:** [UCI Machine Learning Repository — "Online Retail" Data Set](https://archive.ics.uci.edu/dataset/352/online+retail)
+- **Time period:** December 2010 – December 2011
+- It's transaction data from a real UK-based online gift shop.
 
-## Dataset
-
-- **Source:** [UCI Machine Learning Repository — "Online Retail" Data Set](https://archive.ics.uci.edu/dataset/352/online+retail) (University of California, Irvine)
-- **Period covered:** 01/12/2010 to 09/12/2011
-
-A transactional data set containing all transactions for a UK-based and
-registered non-store online retailer. The company mainly sells unique
-all-occasion gifts, and many of its customers are wholesalers.
-
-### Key columns
-
-| Column | Description |
+| Column | What it means |
 |---|---|
-| `InvoiceNo` | Invoice number. Invoices starting with `C` indicate a cancellation. |
-| `StockCode` | Product (item) code. |
-| `Description` | Product name. |
-| `Quantity` | Quantity of each product per transaction. |
-| `InvoiceDate` | Date and time of the transaction. |
-| `UnitPrice` | Product price per unit. |
-| `CustomerID` | Unique customer identifier. |
-| `Country` | Country of the customer. |
+| `InvoiceNo` | Order number (if it starts with "C", the order was cancelled) |
+| `StockCode` | Product code |
+| `Description` | Product name |
+| `Quantity` | How many units were bought |
+| `InvoiceDate` | When the order happened |
+| `UnitPrice` | Price per unit |
+| `CustomerID` | Which customer made the order |
+| `Country` | Customer's country |
 
-## Tools & Technologies
+## Tools I Used
 
-- **SQL Server / SSMS** — data storage, cleaning, and analytical queries
-- **Python** (pandas, SQLAlchemy, pyodbc) — data import and cleaning
-- **Jupyter Notebook** (Anaconda) — interactive data exploration
-- **SQL Server Integration Services (SSIS)** — initially attempted for import (see below)
-- **Power BI Desktop + DAX** — dashboarding, RFM scoring, customer segmentation logic
+- **SQL Server / SSMS** — storing and cleaning the data, writing queries
+- **Python** (pandas, SQLAlchemy) — importing the data (more on why below)
+- **Power BI** — building the dashboard and doing the segmentation logic (DAX)
 
-## Data Pipeline
+## The Big Picture (Pipeline)
 
 ```
-Raw CSV (Online Retail.csv)
-        │  Python (pandas + SQLAlchemy)
-        ▼
-SQL Server table: dbo.online_retail
-        │  SQL View (cleaning + casting)
-        ▼
+Raw CSV file
+     │  (imported with Python)
+     ▼
+SQL Server table (dbo.online_retail)
+     │  (cleaned with a SQL View)
+     ▼
 vw_CleanedRetail
-        │  SQL View (RFM aggregation) + NTILE scoring
-        ▼
-vw_RFM  →  RFM_Scored (physical table)
-        │
-        ▼
-Power BI Dashboard (Sales KPIs + RFM Segmentation)
+     │  (grouped + scored per customer)
+     ▼
+vw_RFM  →  RFM_Scored (a saved table)
+     │
+     ▼
+Power BI Dashboard
 ```
 
-## Data Import: Challenges & Resolutions
+## Step 1: Getting the Data In (and my first big struggle 😅)
 
-The import stage surfaced most of the project's real engineering challenges.
-Documented here in the order they were encountered.
+Honestly, this was the hardest part of the whole project — not because the
+concept is hard, but because I ran into a wall of confusing error messages.
 
-| Issue | Root Cause | Resolution |
+I first tried the built-in **SQL Server Import Wizard**, then tried **SSIS**
+(a more advanced import tool). Here's what went wrong, one error at a time:
+
+| What happened | Why it happened | How I fixed it |
 |---|---|---|
-| SQL Server Import Wizard failed with *"Column 'Description' does not allow DBNull.Value"* | The wizard auto-created destination columns as `NOT NULL` by default, but the source CSV contains blank cells (e.g. missing product descriptions, missing `CustomerID` for guest orders). | Enabled "Allow Nulls" for the affected columns in the Modify Columns step; same fix was needed again for `CustomerID` once `Description` was resolved. |
-| SSIS OLE DB Destination silently created an extra table named "OLE DB Destination" | The destination component was left on "Create new table" without selecting the actual target table, so SSIS used its own default component name as the table name. | Dropped the stray table and re-pointed the destination component at the correct, pre-existing table. |
-| SSIS validation error: *"cannot be processed because more than one code page (1252 and 1256) are specified for it"* | The Windows regional/locale settings (non-English) caused the Flat File Source to default to code page 1256, while the destination table used 1252 (Latin/English). | Explicitly set the Flat File Connection Manager's code page to 1252, and rebuilt the OLE DB Destination component to clear cached column metadata. |
-| SSIS validation error: *"cannot convert between unicode and non-unicode string data types"* | Flat file source columns were read as non-Unicode strings (`DT_STR`) while the SQL Server destination columns were Unicode (`NVARCHAR`). | Inserted a Data Conversion transformation to explicitly cast text columns to Unicode string (`DT_WSTR`) and numeric columns to their correct types before the destination component. |
-| Repeated SSIS friction across multiple fixes | Each fix (nulls, code page, data types) uncovered the next mismatch — a symptom of building the destination table before finalizing source data types. | Switched the import method entirely to Python for reliability and transparency. |
+| Error: *"Column 'Description' does not allow DBNull.Value"* | My CSV file had empty cells (like a missing product name), but the tool had set up the table to reject empty values. | I turned on "Allow Nulls" for those columns. |
+| SSIS quietly created a random extra table I didn't want | I hadn't correctly pointed it to my actual target table. | Deleted the extra table, connected it properly. |
+| Error about "code pages" (1252 vs 1256) | My computer's language settings didn't match the encoding the table expected — basically a "which alphabet/format" mismatch. | Manually set the correct code page. |
+| Error: *"cannot convert between unicode and non-unicode"* | The text type in my file didn't match the text type in the destination table. | Added a step to convert the data types properly. |
 
-### Final import method: Python + pandas + SQLAlchemy
+After fixing one error, another one would show up right after — kind of
+frustrating as a beginner! Eventually I realized: **the tool wasn't the
+problem, the mismatch between my file and the table's rules was.**
 
-Given the recurring SSIS friction, the CSV was instead loaded with pandas and
-written to SQL Server through a SQLAlchemy engine. This handled null values
-and text encoding automatically, with far less manual configuration
-(script: [`sql/01_data_import.sql`](sql/01_data_import.sql)):
+### What actually worked: switching to Python
+
+Instead of fighting with SSIS anymore, I imported the data using a short
+Python script with `pandas` and `SQLAlchemy`. This turned out to be way
+simpler:
 
 ```python
 import pandas as pd
@@ -108,7 +88,7 @@ from sqlalchemy import create_engine
 
 df = pd.read_csv(
     r"Online Retail.csv",
-    encoding="ISO-8859-1"   # source file is not UTF-8
+    encoding="ISO-8859-1"   # this file isn't UTF-8, so I had to specify this
 )
 
 engine = create_engine(
@@ -119,21 +99,20 @@ engine = create_engine(
 df.to_sql("online_retail", engine, if_exists="replace", index=False)
 ```
 
-Two properties of `pandas.DataFrame.to_sql()` made this reliable: (1) missing
-CSV cells become `NaN`, which SQLAlchemy writes as SQL `NULL` automatically,
-and (2) when creating a new table (`if_exists="replace"`), pandas defaults
-every column to nullable — avoiding the `NOT NULL` constraint issue entirely,
-without any manual configuration.
+Why this worked better: pandas automatically turns empty cells into `NULL`,
+and it automatically makes every column "allow empty values" when it
+creates a new table. So the exact problem that broke SSIS just... didn't
+happen with Python.
 
-## Data Cleaning: vw_CleanedRetail
+📄 Full script: [`sql/01_data_import.sql`](sql/01_data_import.sql)
 
-A SQL **View** — rather than a physical table — holds the cleaned,
-analysis-ready data. A View was chosen over a table for three reasons: it
-does not duplicate storage, it always reflects the latest state of the
-underlying raw table, and it leaves the raw data completely untouched for
-auditing or reprocessing.
+## Step 2: Cleaning the Data with a SQL View
 
-Full script: [`sql/02_vw_CleanedRetail.sql`](sql/02_vw_CleanedRetail.sql)
+Once the raw data was in SQL Server, I didn't want to edit it directly —
+so I created a **View** instead of a new table. A View is basically a saved
+query that always shows fresh, cleaned-up data without duplicating storage.
+
+📄 Full script: [`sql/02_vw_CleanedRetail.sql`](sql/02_vw_CleanedRetail.sql)
 
 ```sql
 CREATE OR ALTER VIEW vw_CleanedRetail AS
@@ -150,71 +129,44 @@ SELECT
 FROM [dbo].[online_retail]
 WHERE
     CustomerID IS NOT NULL
-    AND InvoiceNo NOT LIKE 'C%'        -- exclude cancelled invoices
+    AND InvoiceNo NOT LIKE 'C%'        -- skip cancelled orders
     AND ISNUMERIC(Quantity) = 1
     AND ISNUMERIC(UnitPrice) = 1;
 ```
 
-`TRY_CAST` is used instead of `CAST` throughout: if a value cannot be
-converted, it returns `NULL` instead of failing the entire query — a
-safeguard against the inconsistent formatting typical of this raw export.
+A couple of things I learned here:
+- `TRY_CAST` is safer than `CAST` — if it can't convert a value, it just
+  returns `NULL` instead of crashing the whole query.
+- I'm dropping rows with no `CustomerID` because I can't do
+  customer-level analysis (like RFM) on a purchase with no customer
+  attached to it.
+- I'm dropping cancelled orders (`InvoiceNo` starting with "C") because
+  they don't represent real revenue.
 
-The view applies four cleaning rules: discards rows with no `CustomerID`
-(anonymous/guest orders can't be attributed to a customer for segmentation),
-excludes cancelled orders (`InvoiceNo` beginning with `C`), keeps only rows
-with numeric `Quantity` and `UnitPrice`, and derives a `TotalPrice` column
-(`Quantity × UnitPrice`) used throughout the rest of the analysis.
+## Step 3: A Few Basic Business Questions
 
-## Exploratory / KPI Queries
+Before jumping into anything fancy, I asked some simple questions using
+this cleaned view. Full queries: [`sql/03_kpi_queries.sql`](sql/03_kpi_queries.sql)
 
-Three business questions were answered directly against `vw_CleanedRetail`
-to establish baseline sales KPIs before moving to customer-level analysis.
-Full scripts: [`sql/03_kpi_queries.sql`](sql/03_kpi_queries.sql)
+- **Which months make the most money?** (revenue trend over time)
+- **What are the best-selling products?**
+- **What time of day do people shop the most?**
 
-**Monthly revenue trend** — are there seasonal patterns or growth over time?
-```sql
-SELECT
-    FORMAT(InvoiceDate, 'yyyy-MM') AS YearMonth,
-    SUM(TotalPrice) AS Revenue
-FROM vw_CleanedRetail
-GROUP BY FORMAT(InvoiceDate, 'yyyy-MM')
-ORDER BY YearMonth;
-```
+These became the basic charts on my dashboard.
 
-**Best-selling products** — which products generate the most revenue?
-```sql
-SELECT TOP 10
-    Description,
-    ROUND(SUM(TotalPrice), 2) AS Revenue
-FROM vw_CleanedRetail
-GROUP BY Description
-ORDER BY Revenue DESC;
-```
+## Step 4: RFM Analysis (the main part of the project)
 
-**Time-of-day pattern** — when do customers shop most?
-```sql
-SELECT
-    DATEPART(HOUR, InvoiceDate) AS HourOfDay,
-    SUM(TotalPrice) AS Revenue
-FROM vw_CleanedRetail
-GROUP BY DATEPART(HOUR, InvoiceDate)
-ORDER BY HourOfDay;
-```
+### What is RFM?
 
-## RFM Analysis
+RFM is a simple way to score *every customer* based on three things:
 
-### Concept
+- **Recency (R)** — how many days since they last bought something (lower = better)
+- **Frequency (F)** — how many separate orders they've made (higher = better)
+- **Monetary (M)** — how much money they've spent in total (higher = better)
 
-RFM is a customer-value segmentation technique built on three dimensions
-computed per customer:
+### Step 4a — Calculating the raw numbers
 
-- **Recency (R)** — days since the customer's last purchase. Lower is better.
-- **Frequency (F)** — number of distinct invoices (purchases). Higher is better.
-- **Monetary (M)** — total amount spent. Higher is better.
-
-### vw_RFM — computing the raw metrics
-
-Full script: [`sql/04_vw_RFM.sql`](sql/04_vw_RFM.sql)
+📄 [`sql/04_vw_RFM.sql`](sql/04_vw_RFM.sql)
 
 ```sql
 CREATE OR ALTER VIEW vw_RFM AS
@@ -227,26 +179,23 @@ FROM vw_CleanedRetail
 GROUP BY CustomerID;
 ```
 
-The snapshot date `2011-12-09` corresponds to the last transaction date in
-the data set, so Recency is always measured relative to "today" as far as
-this data goes.
+I used `2011-12-09` as "today" because that's the last date in the dataset.
 
-### RFM_Scored — quintile scoring with NTILE
+### Step 4b — Turning numbers into scores (1 to 5)
 
-Each customer is ranked into 5 equal-sized groups (quintiles) per dimension
-using the `NTILE(5)` window function, then given a composite RFM score string
-(e.g. `"555"` = best possible customer). Full script:
-[`sql/05_RFM_Scored.sql`](sql/05_RFM_Scored.sql)
+Instead of comparing raw numbers, I split customers into 5 equal groups
+(quintiles) per metric using `NTILE(5)`, then combined them into a 3-digit
+score like `"555"` (best customer possible).
+
+📄 [`sql/05_RFM_Scored.sql`](sql/05_RFM_Scored.sql)
 
 ```sql
-DROP TABLE IF EXISTS RFM_Scored;
-
 WITH RankedRFM AS (
     SELECT
         CustomerID, Recency, Frequency, Monetary,
-        NTILE(5) OVER (ORDER BY Recency   DESC) AS R_Score, -- lower Recency  = higher score
-        NTILE(5) OVER (ORDER BY Frequency ASC)  AS F_Score, -- higher Frequency = higher score
-        NTILE(5) OVER (ORDER BY Monetary  ASC)  AS M_Score  -- higher Monetary  = higher score
+        NTILE(5) OVER (ORDER BY Recency   DESC) AS R_Score,
+        NTILE(5) OVER (ORDER BY Frequency ASC)  AS F_Score,
+        NTILE(5) OVER (ORDER BY Monetary  ASC)  AS M_Score
     FROM vw_RFM
 )
 SELECT
@@ -257,18 +206,18 @@ INTO RFM_Scored
 FROM RankedRFM;
 ```
 
-A key subtlety: `NTILE(n) OVER (ORDER BY x ASC)` assigns the lowest tile (1)
-to the smallest values of `x`, and the highest tile (n) to the largest.
-Since a **low** Recency is desirable, Recency is ordered `DESC` (so the
-worst — largest — values get tile 1). Since **high** Frequency and Monetary
-are desirable, they are ordered `ASC` (so the smallest values get tile 1,
-and the largest get tile 5).
+**The tricky part I got wrong at first:** `NTILE` gives the *smallest*
+values a score of 1 and the *largest* values a score of 5. That's fine for
+Frequency and Monetary (bigger = better, so `ASC` works). But for Recency,
+a *smaller* number is actually better (fewer days = more recent!), so I had
+to flip it and sort by `DESC` instead. Small detail, easy to mess up.
 
-### Customer segments (Power BI, DAX)
+### Step 4c — Naming the segments in Power BI (DAX)
 
-The raw R/F/M scores are translated into named, business-readable segments
-with a DAX **calculated column** on the `RFM_Scored` table. Full formula:
-[`dax/CustomerSegment.dax`](dax/CustomerSegment.dax)
+Raw scores like "435" aren't very readable, so I turned them into named
+groups using a DAX **calculated column** in Power BI:
+
+📄 [`dax/CustomerSegment.dax`](dax/CustomerSegment.dax)
 
 ```dax
 CustomerSegment =
@@ -290,122 +239,98 @@ SWITCH(
 )
 ```
 
-> **Note:** this must be a **Calculated Column**, not a Measure — a Measure
-> has no row context, so referencing `RFM_Scored[R_Score]` directly throws
-> *"A single value for column 'R_Score' cannot be determined."*
+> ⚠️ Beginner mistake I made: I first built this as a **Measure**, which gave
+> me an error ("a single value cannot be determined"). It needs to be a
+> **Calculated Column** instead, because it has to run separately for every
+> row (every customer), not as one summarized value.
 
-This rule set was iterated: an early version covered only five broad
-segments and left roughly 38% of customers unclassified as "Others." Adding
-three intermediate rules (Potential Loyalists, Need Attention, Big Spenders)
-reduced the unclassified group substantially and gave a much more actionable
-segmentation.
+## Step 5: Building the Power BI Dashboard
 
-## Power BI Dashboard
+### The data model (this took me a while to get right!)
 
-### Structure
+At first, every chart was pulling from its own separate little table, and
+my filters only affected one chart at a time — really confusing. I learned
+that for slicers to control *every* chart at once, everything needs to be
+connected through relationships back to one main table.
 
-The dashboard is built on a single unified fact source, `vw_CleanedRetail`,
-with all visuals (revenue by country, revenue by month, revenue by hour of
-day, top products) computed directly in Power BI rather than pre-aggregated
-in separate SQL queries. This is necessary for cross-filtering: visuals
-built from independent, pre-aggregated tables cannot share a slicer, since
-there is no common key linking them.
+<p align="center">
+  <img src="images/data_model.png" alt="Power BI data model showing relationships between vw_CleanedRetail and RFM_Scored" width="650">
+</p>
 
-### Data model
+The important detail: the relationship between `vw_CleanedRetail` and
+`RFM_Scored` needed its **cross-filter direction set to "Both"** — otherwise
+filtering by Country or Date wouldn't affect the customer segment chart.
 
-A relationship was established between `vw_CleanedRetail` (many side, one
-row per transaction line) and `RFM_Scored` (one side, one row per customer)
-on `CustomerID`, cardinality Many-to-One. The **cross-filter direction was
-set to Both**, so that filtering the transactional table (by Country or
-InvoiceDate) also filters the customer-segment visual — Power BI's default
-single-direction filtering only propagates from the "one" side to the "many"
-side, the opposite of what a transaction-level slicer needs.
+### The final dashboard
 
-### Visuals
+<p align="center">
+  <img src="images/dashboard.png" alt="Power BI dashboard: Online Retail Performance and RFM Customer segmentation" width="800">
+</p>
 
-- KPI card — Total Revenue
-- Bar chart — Revenue by Country
-- Bar chart — Revenue by Hour of Day
-- Line chart — Revenue by Month
-- Bar chart — Top-selling products by revenue
-- Pie chart — Customer count by RFM segment (Champions, Loyal, At Risk, Lost, etc.)
-- Slicers — Country and InvoiceDate (date range), scoped to the whole page via the shared data model
+What's on it:
+- Total revenue (big number at top)
+- Revenue by country / hour of day / month
+- Top-selling products
+- A pie chart showing what % of customers fall into each RFM segment
+- Slicers for Country and Date range that filter *everything* on the page
 
-### Design notes
+## What I Found (Key Insights)
 
-Colors were standardized across the single-series bar and line charts (a
-consistent navy/orange scheme) rather than assigning an arbitrary color per
-visual, so the report reads as one system instead of several disconnected
-charts. The RFM segment pie chart, which genuinely encodes eight distinct
-categories, keeps a fixed, distinguishable color per segment.
+- The UK makes up about 82% of total revenue (~£7.3M of ~£8.91M) — makes
+  sense since it's a UK-based store.
+- Most shopping happens around midday (late morning to early afternoon).
+- Sales pick up a lot in October–November, probably holiday shopping.
+- Best sellers are mostly decorative/gift items, matching what the store sells.
+- About 23% of customers are "Champions" (my best customers), but almost as
+  many (18%) are "Lost Customers" — so there's a real opportunity to try to
+  win some of them back.
 
-## Key Insights
+## What I Learned Doing This
 
--Most of our revenue comes from the UK — about £7.3M out of £8.91M total (around 82%).
- That makes sense since it's a UK-based store. Other countries like Netherlands, Ireland,
- Germany, and France also buy from us, but way less.
-
-- People shop the most around midday, between late morning and early afternoon.
-   This is useful info — we could plan promotions or flash sales around that time,
-   or make sure customer support is fully staffed then.
-- When I grouped customers by RFM, about 23% turned out to be "Champions"
-  — our best customers who buy often, spend a lot, and bought recently.
-  But almost as many (18%) fell into "Lost Customers," meaning they used to buy but haven't in
-   a long time. So we have a solid core of loyal customers, but there's also real room to win people back.
-- Best-selling products by revenue include "PAPER CRAFT, LITTLE BIRDIE,"
-  "REGENCY CAKESTAND 3 TIER," and "WHITE HANGING HEART T-LIGHT HOLDER" —
-  decorative and gift-oriented items, matching the company's stated focus on
-  all-occasion gifts.
-- There's also a noticeable group of customers who are "At Risk" or "Need Attention" — people who used to be
-   frequent or big spenders but have gone quiet. This points to a clear next step: run win-back campaigns for
-   them, like discount codes or personalized offers, before they turn into fully lost customers.
-
-## Lessons Learned
-
--the actual tool (SSIS, Python, whatever) wasn't really the problem. Every single error I hit — 
- the null values, the code page mismatch, the Unicode conversion issue — came down to the same root cause:
- my source data and the destination table just didn't agree on the rules (could a column be empty, what encoding it used,
- what data type it expected). Once I understood that pattern, it didn't matter which tool I used to fix it — the way I
- thought about the problem stayed the same.
-- writing the import in code (Python/pandas) ended up being faster and clearer than clicking through SSIS's GUI —
-  especially since this was a one-time import while I was still learning. With code, I could actually see every
-  step of what was happening to the data, instead of it being hidden behind menus and wizard screens.
-
-- at first my Power BI tables weren't actually connected to each other — everything looked fine on screen,
-  but the slicers only affected one chart at a time instead of the whole dashboard. The fix was building everything
-  from one main table and creating proper relationships between the tables, with the filter direction set correctly—
-  that's what made the slicers actually control every visual at once.
-.
+- The tool doesn't matter as much as understanding *why* something is
+  failing. Every SSIS error I hit came down to the same idea: my data and
+  the destination table disagreed about something (empty values, encoding,
+  or data type).
+- Writing the import in Python (instead of clicking through a GUI tool) let
+  me actually see and understand every step, which helped me learn faster.
+- A "looks connected" Power BI model isn't the same as an *actually*
+  connected one — I had to fix the relationships before my filters worked
+  properly everywhere.
+- Small details matter — like which direction to sort `NTILE` in for each
+  metric. Getting this backwards gave me technically-working but
+  wrong results.
 
 ## Repository Structure
 
 ```
 .
 ├── README.md
+├── images/
+│   ├── dashboard.png          # final Power BI dashboard
+│   └── data_model.png         # Power BI relationships view
 ├── sql/
-│   ├── 01_data_import.sql        # Python/pandas/SQLAlchemy import (reference)
-│   ├── 02_vw_CleanedRetail.sql   # data cleaning view
-│   ├── 03_kpi_queries.sql        # revenue/trend/product/hour KPI queries
-│   ├── 04_vw_RFM.sql             # raw R/F/M metrics per customer
-│   └── 05_RFM_Scored.sql         # NTILE quintile scoring -> physical table
+│   ├── 01_data_import.sql
+│   ├── 02_vw_CleanedRetail.sql
+│   ├── 03_kpi_queries.sql
+│   ├── 04_vw_RFM.sql
+│   └── 05_RFM_Scored.sql
 ├── dax/
-│   └── CustomerSegment.dax       # Power BI calculated column
+│   └── CustomerSegment.dax
 └── docs/
-    └── RFM_Project_Documentation.docx   # full technical write-up
+    └── RFM_Project_Documentation.docx   # full write-up
 ```
 
-## Conclusion
+## Thanks for reading!
 
-This project delivers a complete, reproducible pipeline from a raw public
-dataset to a decision-ready dashboard: reliable data import, an auditable
-SQL cleaning layer, business KPI queries, a full RFM customer segmentation
-model, and an interactive, cross-filterable Power BI report. Beyond the
-final artifact, the process surfaced and resolved a representative set of
-real-world data engineering issues — null handling, encoding/locale
-mismatches, Unicode type conversion, and Power BI relationship modeling —
-that generalize well beyond this one dataset.
+This was a great learning project for me — from fighting with SSIS errors,
+to understanding RFM segmentation, to finally getting a dashboard where
+every filter actually works. If you have suggestions or spot something I
+could do better, I'd genuinely love the feedback since I'm still learning. 🙂
 
 ---
+
+**Dataset credit:** Chen, D., Sain, S.L., and Guo, K. (2012). *Online
+Retail.* UCI Machine Learning Repository.
 
 **Dataset credit:** Chen, D., Sain, S.L., and Guo, K. (2012). *Online
 Retail.* UCI Machine Learning Repository.
